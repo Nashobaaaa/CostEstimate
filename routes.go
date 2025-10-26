@@ -1,0 +1,70 @@
+package main
+
+import (
+	"database/sql"
+
+	"github.com/gin-gonic/gin"
+)
+
+func setupRoutes(r *gin.Engine, db *sql.DB) {
+	// Public routes
+	public := r.Group("/api")
+	{
+		public.POST("/auth/register", registerHandler(db))
+		public.POST("/auth/login", loginHandler(db))
+		
+		// Parts search (public for now, can be restricted if needed)
+		public.GET("/parts/search", searchPartsHandler(db))
+		public.GET("/parts/:mesc_code", getPartHandler(db))
+		public.GET("/parts/:mesc_code/price-history", getPartPriceHistoryHandler(db))
+		public.GET("/parts/hierarchy/:mesc_code", getPartHierarchyHandler(db))
+		
+		// Exchange Rates (public - display only)
+		public.GET("/exchange-rates", getExchangeRatesHandler(db))
+		public.GET("/exchange-rates/stats", getExchangeRateStatsHandler(db))
+	}
+
+	// Protected routes
+	protected := r.Group("/api")
+	protected.Use(authMiddleware())
+	{
+		// User management
+		protected.GET("/auth/me", meHandler(db))
+
+		// Estimation lists
+		protected.GET("/estimations", getEstimationListsHandler(db))
+		protected.POST("/estimations", createEstimationListHandler(db))
+		protected.GET("/estimations/:id", getEstimationListHandler(db))
+		
+		// Estimation items
+		protected.POST("/estimations/:id/items", addEstimationItemHandler(db))
+		protected.PUT("/estimations/items/:itemId", updateEstimationItemHandler(db))
+		
+		// Calculation
+		protected.POST("/estimations/:id/calculate", calculateEstimationHandler(db))
+		
+		// Exchange Rates Management (protected - create/update/delete)
+		protected.GET("/exchange-rates/:id", getExchangeRateHandler(db))
+		protected.POST("/exchange-rates", createExchangeRateHandler(db))
+		protected.PUT("/exchange-rates/:id", updateExchangeRateHandler(db))
+		protected.DELETE("/exchange-rates/:id", deleteExchangeRateHandler(db))
+	}
+
+	// Admin routes (admin only)
+	admin := r.Group("/api/admin")
+	admin.Use(authMiddleware())
+	admin.Use(adminMiddleware(db))
+	{
+		// User management
+		admin.GET("/users", getUsersHandler(db))
+		admin.GET("/users/:id", getUserHandler(db))
+		admin.POST("/users", createUserHandler(db))
+		admin.PUT("/users/:id", updateUserHandler(db))
+		admin.DELETE("/users/:id", deleteUserHandler(db))
+	}
+
+	// Health check
+	r.GET("/health", func(c *gin.Context) {
+		c.JSON(200, gin.H{"status": "ok"})
+	})
+}
